@@ -173,8 +173,8 @@
           "en": "Configuration"
         },
         "body": {
-          "zh": "配置文件由 `--config` 选择，默认 `~/.suiter/config.yaml`；SUITER_ 环境变量可覆盖配置值。四组凭证前缀为 FEISHU_APP、DINGTALK_APP、WEWORK 与 TENCENTDOCS_CLIENT，模型使用 SUITER_LLM_BASE_URL/API_KEY/MODEL。令牌在 `~/.suiter/tokens.json`，权限 0600。logout 清理本地缓存，不等同服务端撤销授权；过期令牌需要重新登录。",
-          "en": "`--config` selects a file, defaulting to `~/.suiter/config.yaml`; SUITER_ environment variables override configuration values. Credential prefixes are FEISHU_APP, DINGTALK_APP, WEWORK and TENCENTDOCS_CLIENT; model configuration uses SUITER_LLM_BASE_URL/API_KEY/MODEL. Tokens live in `~/.suiter/tokens.json` with mode 0600. logout clears local cache, not server-side authorization; expired tokens require login again."
+          "zh": "配置文件由 `--config` 选择，默认 `~/.suiter/config.yaml`；显式指定的文件不存在或无法解析时会直接报错，不再静默回退。SUITER_ 环境变量可覆盖配置值。四组凭证前缀为 FEISHU_APP、DINGTALK_APP、WEWORK 与 TENCENTDOCS_CLIENT，模型使用 SUITER_LLM_BASE_URL/API_KEY/MODEL。令牌在 `~/.suiter/tokens.json`，权限 0600。logout 清理本地缓存，不等同服务端撤销授权；过期令牌需要重新登录。",
+          "en": "`--config` selects a file, defaulting to `~/.suiter/config.yaml`; an explicitly named file that is missing or unparsable now fails with its path instead of silently falling back. SUITER_ environment variables override configuration values. Credential prefixes are FEISHU_APP, DINGTALK_APP, WEWORK and TENCENTDOCS_CLIENT; model configuration uses SUITER_LLM_BASE_URL/API_KEY/MODEL. Tokens live in `~/.suiter/tokens.json` with mode 0600. logout clears local cache, not server-side authorization; expired tokens require login again."
         }
       }
     ]
