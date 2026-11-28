@@ -359,3 +359,44 @@ func TestNewClient_Defaults(t *testing.T) {
 		t.Fatalf("Name = %q, want tencentdocs", c.Name())
 	}
 }
+
+// TestSheetIDPercentIsNotDecoded (fix-escape-path-segment) proves a '%' in a
+// sheet id survives as data on both the read and the write path. v0.10.0's
+// hand-rolled pathEscape left '%' unescaped, so the URL parser decoded it: a
+// valid escape split the id into extra segments, an invalid one made
+// http.NewRequestWithContext return a nil request that panicked at client.go:227.
+func TestSheetIDPercentIsNotDecoded(t *testing.T) {
+	var gotPath, gotEscapedPath string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotEscapedPath = r.URL.EscapedPath()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"range":"A1:B2"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := NewClient("cid", "csec")
+	c.apiBase = srv.URL
+	c.WithTokenGetter(func(context.Context) (suite.Token, error) { return suite.Token{AccessToken: "at"}, nil })
+
+	const id = "sheet%2Fsub"
+	if _, err := c.Read(context.Background(), "sheet", id); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if want := "/api/v1/spreadsheets/" + id; gotPath != want {
+		t.Fatalf("read path = %q, want %q (id decoded into extra segments)", gotPath, want)
+	}
+	if !strings.Contains(gotEscapedPath, "sheet%252Fsub") {
+		t.Fatalf("escaped path = %q, want %% encoded as %%25", gotEscapedPath)
+	}
+
+	// Invalid escape: must not panic (nil request) anymore.
+	gotPath = ""
+	if _, err := c.Write(context.Background(), "sheet", "sheet%zz", []byte(`{"values":[]}`)); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	if want := "/api/v1/spreadsheets/sheet%zz/values"; gotPath != want {
+		t.Fatalf("write path = %q, want %q", gotPath, want)
+	}
+}

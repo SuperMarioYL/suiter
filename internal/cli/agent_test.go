@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -383,5 +384,54 @@ func TestAgentSubcommandHonorsJSONFlag(t *testing.T) {
 	want := "scheduled: evt-42\n  doc:      doc-1\n  summary:  评审会议：确定 v0.10.0 范围，负责人：李雷\n  event:    evt-42\n"
 	if got := out2.String(); got != want {
 		t.Fatalf("plain output = %q, want %q (plain-text contract unchanged)", got, want)
+	}
+}
+
+// TestCalendarEventStampsShanghaiOffset (fix-calendar-event-timezone-offset-
+// mismatch) proves the event's numeric offset agrees with the "Asia/Shanghai"
+// timeZone it labels. v0.10.0 stamped time.Now() in the HOST's local zone, so a
+// UTC or non-+08:00 host emitted e.g. "2026-11-28T14:34:27-05:00" next to
+// "timeZone":"Asia/Shanghai" — an eight-hour-contradicting pair that made 钉钉
+// place the event hours away from now+1h (CI runs UTC, so the star-moment wrote
+// the wrong hour). The test forces time.Local to UTC so the assertion is
+// deterministic regardless of the machine running the suite; it FAILS on the
+// v0.10.0 code (which emits "Z").
+func TestCalendarEventStampsShanghaiOffset(t *testing.T) {
+	saved := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = saved })
+
+	before := time.Now()
+	body, err := calendarEventFromSummary("评审会议：确定 v0.11.0 范围")
+	if err != nil {
+		t.Fatalf("calendarEventFromSummary: %v", err)
+	}
+	var evt struct {
+		Start map[string]string `json:"start"`
+		End   map[string]string `json:"end"`
+	}
+	if err := json.Unmarshal(body, &evt); err != nil {
+		t.Fatalf("unmarshal event: %v (body=%s)", err, body)
+	}
+	for _, stage := range []struct {
+		name string
+		m    map[string]string
+		add  time.Duration
+	}{{"start", evt.Start, time.Hour}, {"end", evt.End, 2 * time.Hour}} {
+		if stage.m["timeZone"] != "Asia/Shanghai" {
+			t.Errorf("%s.timeZone = %q, want Asia/Shanghai", stage.name, stage.m["timeZone"])
+		}
+		stamped, err := time.Parse(time.RFC3339, stage.m["time"])
+		if err != nil {
+			t.Fatalf("%s.time = %q: %v", stage.name, stage.m["time"], err)
+		}
+		_, offset := stamped.Zone()
+		if offset != 8*60*60 {
+			t.Errorf("%s.time = %q carries offset %+d, want +28800 (Asia/Shanghai) — the stamped offset contradicts the timeZone label", stage.name, stage.m["time"], offset)
+		}
+		want := before.Add(stage.add)
+		if diff := stamped.Sub(want); diff > 2*time.Minute || diff < -2*time.Minute {
+			t.Errorf("%s.time = %v, want ~%v (+2m tolerance)", stage.name, stamped, want)
+		}
 	}
 }

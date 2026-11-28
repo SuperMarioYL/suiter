@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -380,25 +381,15 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-func pathEscape(s string) string {
-	// minimal path-segment escape; DingTalk ids are opaque tokens.
-	var b []byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c <= ' ' || c == '/' || c == '?' || c == '#' {
-			b = append(b, '%')
-			b = appendHex(b, c)
-			continue
-		}
-		b = append(b, c)
-	}
-	return string(b)
-}
-
-func appendHex(b []byte, c byte) []byte {
-	const hex = "0123456789ABCDEF"
-	return append(b, hex[c>>4], hex[c&0x0f])
-}
+// fix-escape-path-segment: use net/url's escaper instead of a hand-rolled one.
+// The old helper escaped only control bytes plus '/', '?' and '#', passing '%'
+// through untouched, so url.Parse re-read it as an escape sequence: a valid
+// escape (id "cal%2Fx") was decoded before the request was sent and split one
+// opaque id into two path segments, and an invalid one (id "cal%zz") made
+// http.NewRequestWithContext return a nil request whose discarded error then
+// panicked on the first dereference. url.PathEscape encodes '%' as %25, so the
+// id always stays inside a single segment (mirrors feishu.readDocRawContent).
+func pathEscape(s string) string { return url.PathEscape(s) }
 
 func openBrowser(rawURL string) {
 	switch runtime.GOOS {

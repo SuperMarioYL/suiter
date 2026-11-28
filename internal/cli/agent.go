@@ -162,13 +162,26 @@ func summarizeAndSchedule(ctx context.Context, reg *suite.Registry, sm summarize
 	return nil
 }
 
+// dingTalkZone is the fixed +08:00 zone the agent-loop calendar event is
+// expressed in (the zone its "timeZone" field names). Fixed rather than
+// time.LoadLocation so a minimal/scratch container without tzdata still stamps
+// correct offsets; China has not observed DST since 1991.
+var dingTalkZone = time.FixedZone("Asia/Shanghai", 8*60*60)
+
 // calendarEventFromSummary builds a minimal 钉钉 calendar event JSON from a
 // summary: the summary is the event title, the start is now+1h, end now+2h.
 // 钉钉's calendar create accepts a summary + start/end; a coding agent can
 // edit the resulting event for specifics. This is the demo-loop shape, not a
 // full scheduler.
 func calendarEventFromSummary(summary string) ([]byte, error) {
-	now := time.Now()
+	// fix-calendar-event-timezone-offset-mismatch: the event labels its times
+	// "Asia/Shanghai" (below), so the instants must be stamped IN that zone.
+	// time.Now() carries the host's local offset, which made off-+08:00 hosts
+	// emit e.g. "2026-11-28T14:34:27-05:00" next to "timeZone":"Asia/Shanghai" —
+	// a self-contradicting pair 钉钉 resolves hours away from now+1h (CI runs
+	// UTC, so its events landed at the wrong hour). A fixed offset keeps the
+	// binary free of a host tzdata dependency; China has had no DST since 1991.
+	now := time.Now().In(dingTalkZone)
 	title := summary
 	// fix-calendar-title-utf8-truncation: truncate by rune count, not bytes.
 	// A Chinese summary is ~3 bytes/rune, so the old title[:80] byte slice

@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 for its shipped Go binary.
 
+## [v0.11.0] — 2026-11-29
+
+Four type:fix milestones folded from the v0.11.0 amendment (a code-verified
+bug hunt on the shipped v0.10.0 source; 0 raw/prose patches). No new features.
+Every defect cites `file:line` and was reproduced before the fix
+(red-before/green-after regression tests).
+
+### Fixed
+
+- **fix-escape-path-segment** — the hand-rolled `pathEscape`
+  (`internal/suite/dingtalk/client.go`, `internal/suite/tencentdocs/client.go`)
+  escaped only control bytes plus `/`, `?` and `#`, leaving `%` untouched, so the
+  URL parser re-read it as an escape sequence. An id with a valid escape
+  (`cal%2Fx`) reached the API as two path segments, and an invalid one
+  (`cal%zz`) made `http.NewRequestWithContext` return a nil request whose
+  discarded error panicked on first dereference. Both clients now use
+  `net/url.PathEscape`, the convention `feishu.readDocRawContent` already uses.
+- **fix-calendar-event-timezone-offset-mismatch** — the agent loop stamped its event with
+  the host's local offset while hard-coding `"timeZone": "Asia/Shanghai"`, so a
+  non-+08:00 machine (CI runs UTC) wrote an event hours away from now+1h. The
+  instant and the label now come from one clock: a fixed `Asia/Shanghai`
+  (+08:00) zone.
+- **fix-empty-completion-accepted-as-summary** — `llm.Summarize` guarded only
+  `len(choices) == 0` and returned an empty `message.content` with a nil error,
+  so `agent run summarize-and-schedule` built a blank-titled 钉钉 event and
+  printed `scheduled: <id>` at exit 0. An empty (or whitespace-only) completion
+  is now an error naming the raw response.
+- **fix-config-flag-errors-and-ignores** — the persistent `--config` flag was
+  read with its error discarded, so a typo'd path or a malformed file silently
+  fell back to env plus the default config and surfaced as a misleading
+  "credentials not set (export …)". An explicitly requested file must now exist
+  and parse; the default `~/.suiter/config.yaml` stays optional.
+
+### Changed
+
+- Every version surface bumped to v0.11.0: `VERSION`, `README.md`,
+  `README.en.md`, `web/site.json` (top-level + meta + footer), `CHANGELOG.md`,
+  and the recorded demo provenance (`docs/demo-results.json`, re-run for real).
+
 ## [v0.10.0] — 2026-10-24
 
 Three type:fix milestones folded from the v0.10.0 amendment (a code-verified

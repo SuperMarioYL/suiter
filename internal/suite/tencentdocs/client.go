@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -344,24 +345,11 @@ func firstNonEmpty(a, b string) string {
 	return b
 }
 
-func pathEscape(s string) string {
-	var b []byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c <= ' ' || c == '/' || c == '?' || c == '#' {
-			b = append(b, '%')
-			b = appendHex(b, c)
-			continue
-		}
-		b = append(b, c)
-	}
-	return string(b)
-}
-
-func appendHex(b []byte, c byte) []byte {
-	const hex = "0123456789ABCDEF"
-	return append(b, hex[c>>4], hex[c&0x0f])
-}
+// fix-escape-path-segment: see the dingtalk sibling. The old helper left '%'
+// unescaped, so url.Parse decoded a valid escape (splitting one sheet id into
+// extra path segments) and a nil request from an invalid one panicked on first
+// dereference. url.PathEscape keeps the id inside a single segment.
+func pathEscape(s string) string { return url.PathEscape(s) }
 
 func openBrowser(rawURL string) {
 	switch runtime.GOOS {

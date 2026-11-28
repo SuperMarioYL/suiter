@@ -56,10 +56,20 @@ func NewRoot() *cobra.Command {
 	root.PersistentFlags().String("config", "", "path to a config file (default ~/.suiter/config.yaml)")
 
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		// fix-config-flag-errors-and-ignores: an explicit --config used to be
+		// read with the error discarded, so a typo'd path or a malformed file
+		// silently fell back to env + the default config and the failure surfaced
+		// later as a misleading "credentials not set (export …)". An explicitly
+		// requested file must exist and parse; the DEFAULT ~/.suiter/config.yaml
+		// stays optional (env-only setups never create it).
 		if cfg, _ := cmd.Flags().GetString("config"); cfg != "" {
 			viper.SetConfigFile(cfg)
+			if err := viper.ReadInConfig(); err != nil {
+				return fmt.Errorf("--config %s: %w", cfg, err)
+			}
+			return nil
 		}
-		_ = viper.ReadInConfig() // best-effort; config is optional
+		_ = viper.ReadInConfig() // best-effort; the default config is optional
 		return nil
 	}
 

@@ -170,3 +170,53 @@ func TestSuiteSubcommandsHonorJSONFlag(t *testing.T) {
 		t.Fatalf("logout feishu (no --json) = %q, want %q (plain-text contract unchanged)", got, want)
 	}
 }
+
+// TestConfigFlagSurfacesUnreadableFile (fix-config-flag-errors-and-ignores)
+// proves an explicitly requested --config is honored or refused, never silently
+// dropped. v0.10.0 discarded viper.ReadInConfig's error (root.go:62), so a typo'd
+// path fell back to env + the default config and the user saw an unrelated
+// "feishu: credentials not set (export …)" message (or a silent exit 0, as in
+// `--config bad.yaml suites`). The missing/malformed cases FAIL on that code
+// (Execute returns nil); the no-config case must keep working because the
+// default ~/.suiter/config.yaml is optional.
+func TestConfigFlagSurfacesUnreadableFile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Cleanup(viper.Reset)
+
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "does-not-exist.yaml")
+	bad := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("feishu_app_id: [unclosed\n"), 0o600); err != nil {
+		t.Fatalf("write bad config: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		path string
+	}{{"missing_file", missing}, {"malformed_yaml", bad}} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := NewRoot()
+			var out strings.Builder
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs([]string{"--config", tc.path, "suites"})
+			err := root.Execute()
+			if err == nil {
+				t.Fatalf("suiter --config %s suites exited 0 — the explicit --config was silently ignored", tc.path)
+			}
+			if !strings.Contains(err.Error(), tc.path) {
+				t.Fatalf("err = %q, want it to name the config path %q", err.Error(), tc.path)
+			}
+		})
+	}
+
+	// The default config stays optional: no --config and no ~/.suiter/config.yaml
+	// must still run.
+	root := NewRoot()
+	var out strings.Builder
+	root.SetOut(&out)
+	root.SetArgs([]string{"suites"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("suites with no config: %v", err)
+	}
+}

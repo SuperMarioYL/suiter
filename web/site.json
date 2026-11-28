@@ -10,7 +10,7 @@
   },
   "meta": {
     "visual_profile": "neon-particle",
-    "content_version": "0.10.0",
+    "content_version": "0.11.0",
     "demo_source": "docs/demo-results.json"
   },
   "hero": {
@@ -243,10 +243,15 @@
     }
   ],
   "footer": {
-    "tag": "0.10.0 · Go 1.24+ · MIT"
+    "tag": "0.11.0 · Go 1.24+ · MIT"
   },
-  "content_version": "v0.10.0",
+  "content_version": "v0.11.0",
   "changelog": [
+    {
+      "version": "v0.11.0",
+      "en": "Four correctness fixes found by reading the shipped source: dingtalk/tencentdocs resource ids are now percent-escaped with net/url, so an id containing '%' can no longer split into extra path segments or crash the process with a nil-request panic; the agent loop stamps its calendar event in the +08:00 zone it labels (it used the host clock, so non-Shanghai machines, including UTC CI, wrote events hours off); llm.Summarize rejects an empty model completion instead of letting the agent loop schedule a blank-titled event at exit 0; and an explicit --config that cannot be read now fails with its path instead of silently falling back and blaming missing credentials.",
+      "zh": "四项读取已发布源码后发现的正确性修复：钉钉/腾讯文档的资源 id 改为用 net/url 做百分号转义，含 % 的 id 不再被拆成多段路径，也不会再因空请求指针而崩溃；agent 循环生成日历事件时按它标注的 +08:00 时区取时间（此前用宿主机本地时钟，非上海时区机器——包括 UTC 的 CI——会把事件写到相差数小时）；llm.Summarize 会拒绝模型返回的空内容，不再让 agent 循环以 0 退出码创建无标题事件；显式传入的 --config 若无法读取现在会带路径报错，而不是静默回退并把原因说成缺少凭证。"
+    },
     {
       "version": "v0.10.0",
       "en": "Three correctness fixes: the flagship `agent run summarize-and-schedule` command now honors --json and emits agent-readable JSON (the CLI help advertises --json on every subcommand); Feishu's token-minting paths reject an empty token instead of caching an unusable credential and reporting a successful login; and the version-lockstep regression guard now also pins the README hero version line and the site meta/footer version strings, so a bump cannot leave a public surface a release behind.",

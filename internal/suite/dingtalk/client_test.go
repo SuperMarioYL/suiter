@@ -405,3 +405,58 @@ func TestAuthURLIncludesScope(t *testing.T) {
 		t.Fatalf("AuthURL = %q, want scope=openid (DingTalk /oauth2/auth requires it)", got)
 	}
 }
+
+// TestCalendarIDPercentIsNotDecoded (fix-escape-path-segment) proves a '%' in a
+// calendar id survives as data instead of being re-read by the URL parser as an
+// escape sequence. On v0.10.0 the old hand-rolled pathEscape passed '%' through,
+// so url.Parse decoded "cal%2Fcal-b" to "cal/cal-b" and the request addressed
+// .../calendars/cal/cal-b — one opaque id split into two path segments.
+func TestCalendarIDPercentIsNotDecoded(t *testing.T) {
+	var gotPath, gotEscapedPath string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotEscapedPath = r.URL.EscapedPath()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"cal-1"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := withToken(newTestClient("https://example.invalid/token", srv.URL), suite.Token{AccessToken: "u-at"})
+
+	const id = "cal%2Fcal-b"
+	if _, err := c.Read(context.Background(), "calendar", id); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if want := "/v1.0/calendar/calendars/" + id; gotPath != want {
+		t.Fatalf("server path = %q, want %q — the id was decoded into extra path segments", gotPath, want)
+	}
+	if !strings.Contains(gotEscapedPath, "cal%252Fcal-b") {
+		t.Fatalf("escaped path = %q, want the id's %% encoded as %%25 (raw id must not be interpreted)", gotEscapedPath)
+	}
+}
+
+// TestCalendarIDInvalidEscapeDoesNotPanic (fix-escape-path-segment) proves an id
+// with an invalid percent escape reaches the API as data instead of crashing.
+// On v0.10.0 http.NewRequestWithContext rejected "cal%zz" and returned a nil
+// request whose discarded error panicked at client.go:267 (nil pointer).
+func TestCalendarIDInvalidEscapeDoesNotPanic(t *testing.T) {
+	var gotPath string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"cal-1"}`))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := withToken(newTestClient("https://example.invalid/token", srv.URL), suite.Token{AccessToken: "u-at"})
+
+	const id = "cal%zz"
+	if _, err := c.Read(context.Background(), "calendar", id); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if want := "/v1.0/calendar/calendars/" + id; gotPath != want {
+		t.Fatalf("server path = %q, want %q", gotPath, want)
+	}
+}

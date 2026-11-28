@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -95,6 +96,16 @@ func (c *Client) Summarize(ctx context.Context, content string) (string, error) 
 	}
 	if len(out.Choices) == 0 {
 		return "", fmt.Errorf("llm: empty choices")
+	}
+	// fix-empty-completion-accepted-as-summary: a success-shaped completion can
+	// carry no text — finish_reason "content_filter", a reasoning/tool-call-only
+	// response, or a proxy answering {"choices":[{"message":{}}]}. Returning ""
+	// with a nil error let the agent loop build a blank-titled calendar event and
+	// print `scheduled: <id>` at exit 0 (the same unusable-payload-as-success
+	// class as the empty 飞书 token fixed in v0.10.0), so name the missing
+	// payload here where it is detectable instead of letting it reach 钉钉.
+	if summary := strings.TrimSpace(out.Choices[0].Message.Content); summary == "" {
+		return "", fmt.Errorf("llm: response carried no content: %s", string(raw))
 	}
 	return out.Choices[0].Message.Content, nil
 }
